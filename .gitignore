@@ -1,0 +1,10 @@
+_*
+
+bin/*
+
+frontend/node_modules
+frontend/build
+frontend/dist
+frontend/.svelte-kit
+
+streamliner.db
