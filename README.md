@@ -79,6 +79,40 @@ Wipes the database and the `uploads/` directory (asks for confirmation):
 make reset
 ```
 
+### Running as a service
+
+After `make build`, install Streamliner as a background service that starts on boot.
+
+**Debian / Ubuntu (systemd):**
+
+```bash
+sudo scripts/service-debian.sh install   # writes /etc/systemd/system/streamliner.service
+sudo scripts/service-debian.sh enable    # start on boot
+sudo scripts/service-debian.sh start
+scripts/service-debian.sh status
+sudo scripts/service-debian.sh stop
+sudo scripts/service-debian.sh disable
+sudo scripts/service-debian.sh uninstall
+```
+
+**Alpine Linux (OpenRC):**
+
+```bash
+sudo scripts/service-alpine.sh install   # writes /etc/init.d/streamliner
+sudo scripts/service-alpine.sh enable    # start on boot
+sudo scripts/service-alpine.sh start
+scripts/service-alpine.sh status
+sudo scripts/service-alpine.sh stop
+sudo scripts/service-alpine.sh disable
+sudo scripts/service-alpine.sh uninstall
+```
+
+Both scripts accept the same environment overrides: `STREAMLINER_BIN` (default `bin/streamliner`), `STREAMLINER_USER` (default `root`), `LISTEN_ADDR` (default `:8080`), `DATABASE_PATH` (default `streamliner.db`). Example, running as a dedicated `streamliner` user on a custom port:
+
+```bash
+sudo STREAMLINER_USER=streamliner LISTEN_ADDR=:9000 scripts/service-debian.sh install
+```
+
 ## API reference
 
 ### Authentication
@@ -159,7 +193,9 @@ streamliner/
 ├── go.mod
 ├── Makefile
 ├── scripts/
-│   └── reset.sh                 # Factory reset helper
+│   ├── reset.sh                 # Factory reset helper
+│   ├── service-debian.sh        # systemd service install/start/stop/status/enable
+│   └── service-alpine.sh        # OpenRC service install/start/stop/status/enable
 ├── internal/
 │   ├── api/                     # HTTP handlers
 │   │   ├── auth.go              # Setup / login / logout
