@@ -79,12 +79,7 @@ if err != nil {
 return fmt.Errorf("fetch/parse: %w", err)
 }
 
-h.db.Exec(
-`UPDATE channels SET stream_id = NULL WHERE stream_id IN (SELECT id FROM streams WHERE source_id = ?)`,
-source.ID,
-)
-h.db.Where("source_id = ?", source.ID).Delete(&models.Stream{})
-h.importStreams(source.ID, entries)
+h.replaceSourceStreams(source.ID, entries)
 
 now := time.Now()
 next := computeNextRefresh(source, now)
@@ -96,6 +91,68 @@ source.LastRefreshedAt = &now
 source.NextRefreshAt = next
 source.StreamCount = len(entries)
 return nil
+}
+
+// channelLink remembers which stream a channel pointed to before a source's
+// streams are replaced, so the link can be rebuilt afterwards.
+type channelLink struct {
+ChannelID uint
+URL       string
+TvgID     string
+Name      string
+}
+
+// replaceSourceStreams swaps all streams of a source for the given entries and
+// re-attaches channels that pointed to the old streams. A channel is matched to
+// the new stream with the same URL, else the same tvg-id, else the same name.
+// Channels with no match end up with a NULL stream_id.
+func (h *Handler) replaceSourceStreams(sourceID uint, entries []m3u.Entry) {
+var links []channelLink
+h.db.Raw(
+`SELECT c.id AS channel_id, s.url AS url, s.tvg_id AS tvg_id, s.name AS name
+FROM channels c JOIN streams s ON s.id = c.stream_id
+WHERE s.source_id = ? AND s.deleted_at IS NULL AND c.deleted_at IS NULL`,
+sourceID,
+).Scan(&links)
+
+h.db.Exec(
+`UPDATE channels SET stream_id = NULL WHERE stream_id IN (SELECT id FROM streams WHERE source_id = ?)`,
+sourceID,
+)
+h.db.Where("source_id = ?", sourceID).Delete(&models.Stream{})
+h.importStreams(sourceID, entries)
+
+if len(links) == 0 {
+return
+}
+var streams []models.Stream
+h.db.Where("source_id = ?", sourceID).Find(&streams)
+byURL := make(map[string]uint, len(streams))
+byTvg := make(map[string]uint, len(streams))
+byName := make(map[string]uint, len(streams))
+for _, s := range streams {
+if _, ok := byURL[s.URL]; !ok {
+byURL[s.URL] = s.ID
+}
+if _, ok := byTvg[s.TvgID]; !ok && s.TvgID != "" {
+byTvg[s.TvgID] = s.ID
+}
+if _, ok := byName[s.Name]; !ok {
+byName[s.Name] = s.ID
+}
+}
+for _, l := range links {
+id, ok := byURL[l.URL]
+if !ok && l.TvgID != "" {
+id, ok = byTvg[l.TvgID]
+}
+if !ok {
+id, ok = byName[l.Name]
+}
+if ok {
+h.db.Model(&models.Channel{}).Where("id = ?", l.ChannelID).Update("stream_id", id)
+}
+}
 }
 
 // importStreams bulk-inserts stream entries in batches.
@@ -315,12 +372,7 @@ if err != nil {
 c.JSON(http.StatusBadRequest, gin.H{"error": "failed to fetch/parse M3U: " + err.Error()})
 return
 }
-h.db.Exec(
-`UPDATE channels SET stream_id = NULL WHERE stream_id IN (SELECT id FROM streams WHERE source_id = ?)`,
-source.ID,
-)
-h.db.Where("source_id = ?", source.ID).Delete(&models.Stream{})
-h.importStreams(source.ID, entries)
+h.replaceSourceStreams(source.ID, entries)
 source.StreamCount = len(entries)
 now := time.Now()
 source.LastRefreshedAt = &now
@@ -387,12 +439,7 @@ c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to parse M3U: " + 
 return
 }
 
-h.db.Exec(
-`UPDATE channels SET stream_id = NULL WHERE stream_id IN (SELECT id FROM streams WHERE source_id = ?)`,
-source.ID,
-)
-h.db.Where("source_id = ?", source.ID).Delete(&models.Stream{})
-h.importStreams(source.ID, entries)
+h.replaceSourceStreams(source.ID, entries)
 source.StreamCount = len(entries)
 c.JSON(http.StatusOK, source)
 }
