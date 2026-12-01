@@ -34,7 +34,12 @@ export interface AuthStatus {
 }
 
 export const auth = {
-    status: () => fetch(`${BASE}/auth/status`).then(r => r.json() as Promise<AuthStatus>),
+    // Must send the stored token, otherwise the server always reports "not authenticated".
+    status: () => {
+        const token = getToken();
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        return fetch(`${BASE}/auth/status`, { headers }).then(r => r.json() as Promise<AuthStatus>);
+    },
 
     setup: (username: string, password: string) =>
         fetch(`${BASE}/auth/setup`, {
