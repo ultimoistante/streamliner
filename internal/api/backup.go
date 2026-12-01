@@ -258,6 +258,9 @@ func (h *Handler) Restore(c *gin.Context) {
 				RefreshIntervalHours: sb.RefreshIntervalHours,
 				RefreshCron:          sb.RefreshCron,
 			}
+			if src.URL != "" {
+				src.NextRefreshAt = computeNextRefresh(&src, time.Now())
+			}
 			if err := tx.Create(&src).Error; err != nil {
 				return err
 			}

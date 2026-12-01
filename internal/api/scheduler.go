@@ -22,8 +22,10 @@ func (h *Handler) StartScheduler() {
 func (h *Handler) runScheduledRefreshes() {
 	var sources []models.Source
 	now := time.Now()
+	// A source with a schedule configured but no next_refresh_at (e.g. created
+	// by an older Restore) is treated as due, so it heals itself.
 	h.db.Where(
-		"url != '' AND next_refresh_at IS NOT NULL AND next_refresh_at <= ?",
+		"url != '' AND (refresh_cron != '' OR refresh_interval_hours > 0) AND (next_refresh_at IS NULL OR next_refresh_at <= ?)",
 		now,
 	).Find(&sources)
 
